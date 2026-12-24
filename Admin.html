@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin | Login Dashboard</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+  body { background: #f4f4f4; min-height: 100vh; }
+
+  header { background: #1c1c1c; padding: 15px 30px; color: #ffd400; font-size: 24px; font-weight: 900; font-style: italic; }
+  header span { color: #fff; }
+
+  .container { max-width: 950px; margin: 40px auto; padding: 0 20px; }
+
+  .gate { background: #fff; border-radius: 8px; padding: 30px; max-width: 380px; margin: 80px auto; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+  .gate h2 { color: #1c1c1c; margin-bottom: 15px; }
+  .gate input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; }
+  .gate button { width: 100%; padding: 12px; background: #00b140; color: #fff; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 15px; }
+  #gateError { color: #d32f2f; font-size: 13px; display: none; }
+
+  #dashboard { display: none; }
+
+  .stats { display: flex; gap: 15px; margin-bottom: 25px; }
+  .stat { flex: 1; background: #fff; border-radius: 8px; padding: 20px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .stat .num { font-size: 32px; font-weight: bold; color: #00b140; }
+  .stat .label { color: #777; font-size: 13px; margin-top: 5px; }
+
+  .card { background: #fff; border-radius: 8px; padding: 25px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+  .card-header h2 { font-size: 18px; color: #1c1c1c; }
+  .actions button { padding: 8px 15px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 8px; font-size: 13px; }
+  .btn-refresh { background: #00b140; color: #fff; }
+  .btn-clear { background: #d32f2f; color: #fff; }
+  .btn-logout { background: #1c1c1c; color: #ffd400; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { background: #1c1c1c; color: #ffd400; text-align: left; padding: 12px; }
+  td { padding: 12px; border-bottom: 1px solid #eee; }
+  tr:hover td { background: #f9f9f9; }
+  .empty { text-align: center; color: #999; padding: 30px; }
+  .badge { background: #e8f9ee; color: #00b140; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+  .loading { text-align: center; color: #777; padding: 30px; }
+</style>
+</head>
+<body>
+
+<header>betway <span>Admin</span></header>
+
+<div class="container">
+
+  <!-- Password gate -->
+  <div class="gate" id="gate">
+    <h2>🔐 Admin Access</h2>
+    <input type="password" id="adminPass" placeholder="Enter admin password">
+    <button onclick="checkPass()">Enter Dashboard</button>
+    <p id="gateError">❌ Incorrect password</p>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="dashboard">
+    <div class="stats">
+      <div class="stat"><div class="num" id="totalCount">–</div><div class="label">Total Logins</div></div>
+      <div class="stat"><div class="num" id="emailCount">–</div><div class="label">Email Logins</div></div>
+      <div class="stat"><div class="num" id="socialCount">–</div><div class="label">Social Logins</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>📋 Captured Login Info</h2>
+        <div class="actions">
+          <button class="btn-refresh" onclick="loadLogins()">↻ Refresh</button>
+          <button class="btn-clear" onclick="clearLogins()">🗑 Clear All</button>
+          <button class="btn-logout" onclick="logout()">⏻ Logout</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Type</th><th>Email / Username</th><th>Password</th><th>Remember</th><th>Time</th></tr>
+        </thead>
+        <tbody id="loginsBody">
+          <tr><td colspan="6" class="loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // ===== CONFIG: same Supabase credentials as index.html =====
+  const SUPABASE_URL = 'https://jxgdqedtxzjxxwxjgopa.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_G7vRFqqNCG07f4Odgm0P4g_uYrymt4J';
+
+  const ADMIN_PASSWORD = 'mbungs07';
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  function checkPass() {
+    if (document.getElementById('adminPass').value === ADMIN_PASSWORD) {
+      sessionStorage.setItem('bwAdminAuth', 'true');
+      showDashboard();
+    } else {
+      document.getElementById('gateError').style.display = 'block';
+    }
+  }
+
+  function showDashboard() {
+    document.getElementById('gate').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    loadLogins();
+  }
+
+  function logout() {
+    sessionStorage.removeItem('bwAdminAuth');
+    location.reload();
+  }
+
+  document.getElementById('adminPass').addEventListener('keyup', e => {
+    if (e.key === 'Enter') checkPass();
+  });
+
+  async function loadLogins() {
+    const body = document.getElementById('loginsBody');
+    body.innerHTML = '<tr><td colspan="6" class="loading">Loading...</td></tr>';
+
+    const { data, error } = await supabase
+      .from('logins')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      body.innerHTML = `<tr><td colspan="6" class="empty">❌ Error: ${error.message}</td></tr>`;
+      return;
+    }
+
+    document.getElementById('totalCount').textContent = data.length;
+    document.getElementById('emailCount').textContent = data.filter(l => l.login_type === 'Email/Username').length;
+    document.getElementById('socialCount').textContent = data.filter(l => l.login_type !== 'Email/Username').length;
+
+    if (data.length === 0) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">No logins captured yet.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = data.map((l, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><span class="badge">${l.login_type}</span></td>
+        <td>${escapeHtml(l.email)}</td>
+        <td><b>${escapeHtml(l.password)}</b></td>
+        <td>${l.remember ? '✔ Yes' : 'No'}</td>
+        <td>${new Date(l.created_at).toLocaleString()}</td>
+      </tr>`).join('');
+  }
+
+  async function clearLogins() {
+    if (!confirm('Delete ALL captured logins from the database?')) return;
+    const { error } = await supabase.from('logins').delete().neq('id', 0);
+    if (error) alert('Error: ' + error.message);
+    loadLogins();
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // Auto-unlock if already authenticated this session
+  if (sessionStorage.getItem('bwAdminAuth') === 'true') showDashboard();
+</script>
+</body>
+</html>
